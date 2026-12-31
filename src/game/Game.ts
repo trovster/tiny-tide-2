@@ -1,6 +1,5 @@
 import { Mesh, Scene, WebGLRenderer } from 'three'
 import { Haptics } from '../Haptics'
-import { Overhead } from '../sea/Camera'
 import { Puffs, searchlight } from '../sea/Effects'
 import { paintMood } from '../sea/Fleet'
 import { Input } from '../sea/Input'
@@ -11,9 +10,10 @@ import { Foam } from '../sea/Water'
 import { open, UI } from '../ui/UI'
 import { BOAT, BOATS } from './Boat'
 import type { Boat, Drive, Model } from './Boat'
+import { Chase } from './Camera'
 import { chart } from './Coast'
 import { COURSES } from './Courses'
-import { BoatModel } from './Models'
+import { boatMood, BoatModel } from './Models'
 import { Race, starsFor } from './Race'
 import { loadBest, loadMuted, PODIUM, saveMuted, saveRace } from './Save'
 import { Showroom } from './Showroom'
@@ -29,7 +29,7 @@ export class Game {
   readonly renderer: WebGLRenderer
   readonly input = new Input()
   readonly ui: UI
-  readonly view = new Overhead({ tilt: 36, low: 62, high: 90, top: BOAT.top, narrowest: 44, lead: 0.62 })
+  readonly view = new Chase()
   race!: Race
   mode: Mode = 'title'
   private scene = new Scene()
@@ -96,8 +96,9 @@ export class Game {
   }
   /** On the title screen the boats go where the menu isn't. */
   private look(dt: number, snap = false) {
-    const { boat } = this.race.player, [vx, vz] = boat.velocity, title = this.mode === 'title', wide = this.canvas.clientWidth > this.canvas.clientHeight
-    this.view.update(title ? { x: boat.x, z: boat.z - (wide ? 17 : 4) } : boat, { vx, vz }, dt, title ? wide ? -0.24 : 0.0001 : 0, snap)
+    const { boat } = this.race.player, title = this.mode === 'title', wide = this.canvas.clientWidth > this.canvas.clientHeight
+    this.view.aside = title && wide ? 0.22 : 0; this.view.lower = title && !wide ? 0.15 : 0
+    this.view.update(boat, dt, snap)
   }
   private wake() { try { this.sound ??= new Sound(this.muted, [330, 415]); this.sound.engine = ENGINES[BOATS[this.ui.choice.boat].id]; this.sound.setActive(true) } catch { /* sound is optional */ } }
 
@@ -109,7 +110,7 @@ export class Game {
       this.world.mood(this.light.set(track.def.light))
     }
     const { glow, foam } = this.light.current
-    paintMood(glow); this.lamps.forEach(m => { m.visible = glow > 0.9 })
+    paintMood(glow); boatMood(glow); this.lamps.forEach(m => { m.visible = glow > 0.9 })
     if (this.foam) { this.foam.mesh.removeFromParent(); this.foam.mesh.geometry.dispose() }
     this.foam = new Foam(race.sea.wakes); this.foam.mood(foam)
     this.boats.forEach(b => { b.root.removeFromParent(); b.dispose() })
@@ -128,7 +129,7 @@ export class Game {
   title() { this.mode = 'title'; this.haptics.stop(); this.sound?.setActive(false); this.ui.lights(-1); this.ui.title(); this.demo() }
   boathouse() { this.mode = 'boathouse'; this.wake(); this.sound?.setActive(false); this.sound?.play('tap'); this.showroom ??= new Showroom(); this.dress(); this.ui.garage(); this.last = performance.now() }
   /** Makes the boathouse while the title is up. */
-  private prepare() { this.showroom = new Showroom(); this.dress(); paintMood(this.light.current.glow); void this.showroom.warm(this.renderer) }
+  private prepare() { this.showroom = new Showroom(); this.dress(); boatMood(this.light.current.glow); void this.showroom.warm(this.renderer) }
   private dress() { this.showroom!.dress(this.ui.colours, this.ui.numbers) }
   private show(dt: number) { this.showroom!.render(this.renderer, this.canvas, this.ui.stage, this.ui.windows, this.ui.choice.boat, this.ui.spinning ? dt : 0) }
   start() {
@@ -165,13 +166,13 @@ export class Game {
     if (this.input.consume('reset') && this.mode === 'playing' && !race.countdown && !player.finish) { race.recover(); this.look(0, true) }
     this.time += dt; this.accumulator += dt
     while (this.accumulator >= STEP) {
-      this.input.update(STEP, boat.yaw)
+      this.input.update(STEP, boat.yaw - this.view.yaw + Math.PI) // a thumbstick pushes across the picture, not the map
       const { steer, throttle, brake } = this.input, drive: Drive = { steer, throttle, brake, boost: this.input.isHeld('action') ? 1 : 0 }
       race.step(STEP, drive); this.accumulator -= STEP
     }
     race.racers.forEach(({ boat: b }, i) => { this.boats[i].update(b, dt); this.knocks(b, !i && this.mode === 'playing'); this.spray(b, dt); if (this.lamps[i].visible) { this.lamps[i].position.set(b.x, 0, b.z); this.lamps[i].rotation.y = b.yaw } })
-    this.puffs.update(dt); this.foam!.update(sea.time); this.world!.update(dt, sea)
     this.look(dt)
+    this.puffs.update(dt); this.foam!.update(sea.time); this.world!.update(dt, sea, this.view.focus)
     if (this.mode === 'playing') {
       this.announce(dt)
       const near = Math.max(0, ...race.racers.slice(1).map(r => 1 - Math.hypot(r.boat.x - boat.x, r.boat.z - boat.z) / 45))
@@ -195,12 +196,12 @@ export class Game {
     if (race.countdown) return
     if (player.laps.length + 1 > this.lap) {
       this.lap = player.laps.length + 1
-      if (player.finish) { this.ui.toast(['Nobody saw that coming', 'You won!', 'Second. Hmm', 'Third! Podium!'][race.place] ?? 'Over the line'); this.sound?.play('done'); this.puffs.burst(boat.x, boat.y + 2, boat.z, [0xffbe3d, 0xfff6e4, 0x4fcfcf, 0xdf3b30], 40, 0.34, 12) }
+      if (player.finish) { this.ui.toast(['Nobody saw that coming', 'You won!', 'Second. Hmm', 'Third! Podium!'][race.place] ?? 'Over the line'); this.sound?.play('done'); this.puffs.burst(boat.x, boat.y + 2, boat.z, [0xffbe3d, 0xfff6e4, 0x4fcfcf, 0xdf3b30], 60, 0.17, 12) }
       else { this.sound?.play('lap'); this.ui.toast(this.lap === race.laps ? 'Last lap!' : `Lap ${this.lap}`) }
     }
     if (race.time > 3.5) this.tip('air', 'Time in the air fills your boost. Aim for ramps, waves and wakes')
     if (boat.wash > 0.75) this.tip('wash', 'It’s slow right behind another boat. Jump its wake instead')
-    if (boat.charge >= 1 && !this.full) { this.sound?.play('full'); this.tip('boost', document.body.classList.contains('touch') ? 'The boost is full. Use it!' : 'The boost is full. Hold Space') }
+    if (boat.charge >= 1 && !this.full) { this.sound?.play('full'); this.tip('boost', document.body.classList.contains('touch') ? 'The boost is full. Use it!' : 'The boost is full. Hold B') }
     this.full = boat.charge >= 1
     if (boat.boosting && !this.boosting) this.sound?.play('whoosh')
     this.boosting = boat.boosting
@@ -215,7 +216,7 @@ export class Game {
     if (landed) {
       b.landed = null
       const big = Math.min(1.1, 0.25 + landed.power * 0.075) * Math.min(1, landed.flight * 2.4)
-      if (landed.flight > 0.22) this.puffs.splash(b.x, b.z, big * (mine ? 0.8 : 0.5))
+      if (landed.flight > 0.22) { this.puffs.splash(b.x, b.z, big * (mine ? 0.8 : 0.5)); this.foam!.ring(b.x, b.z, big, this.race.sea.time) }
       if (mine && landed.flight > 0.22) { this.sound?.play('splash', big * 0.7); this.haptics.play(FEEL.land); this.view.shake(big * 0.6); if (landed.flight > 1) this.ui.toast(`${landed.flight.toFixed(1)} seconds of air!`) }
     }
     for (const o of felled) { this.puffs.splash(o.x, o.z, 0.5); if (mine) { this.sound?.play('clang'); this.view.shake(0.5); this.haptics.play(FEEL.knock) } }
@@ -225,15 +226,16 @@ export class Game {
     if (!mine) return
     this.sound?.play('bump', hit); this.haptics.play(hit > 9 ? FEEL.crash : FEEL.knock)
     if (hit > 3) this.view.shake(hit * 0.055)
-    if (hit > 6) this.tip('brakes', 'Boats have no brakes. Ease off early, or go astern')
+    if (hit > 6) this.tip('brakes', `Boats have no brakes. Ease off early, or ${document.body.classList.contains('touch') ? 'go astern' : 'hold Space'}`)
   }
   private spray(b: Boat, dt: number) {
     const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), some = (n: number) => Math.random() < dt * n, r = () => Math.random() - 0.5, v = Math.max(0, b.v) / BOAT.top
-    if (b.boosting && some(46)) this.puffs.add(b.x - fx * 3.6, b.y + 0.7, b.z - fz * 3.6, Math.random() < 0.5 ? 0xffbe3d : 0xf07a22, 0.34, 0.32, -fx * 6, 0.4, -fz * 6)
+    if (b.boosting && some(46)) this.puffs.add(b.x - fx * 3.6, b.y + 0.7, b.z - fz * 3.6, Math.random() < 0.5 ? 0xffbe3d : 0xf07a22, 0.16, 0.3, -fx * 6, 0.4, -fz * 6)
     if (b.aloft || v < 0.12) return
-    if (some(26 * v)) for (const s of [-1, 1]) this.puffs.add(b.x + fx * 0.8 + fz * s * 1.4, 0.3, b.z + fz * 0.8 - fx * s * 1.4, FOAM, 0.16 + Math.random() * 0.24 * v, 0.42, fx * b.v * 0.35 + fz * s * (2.5 + v * 4), 1.4 + v * 2.2, fz * b.v * 0.35 - fx * s * (2.5 + v * 4), 9)
-    if (some(b.def.id === 'hot' ? 34 * v : 20 * v)) { const tall = b.def.id === 'hot' ? 7 : 3.4; this.puffs.add(b.x - fx * 3.7 + r(), 0.2, b.z - fz * 3.7 + r(), FOAM, 0.3 + Math.random() * 0.3, 0.6, fx * b.v * 0.3 + r() * 2, tall * v, fz * b.v * 0.3 + r() * 2, 9) }
-    if (b.slide > 0.2 && some(44 * b.slide)) { const s = Math.sign(Math.sin(b.way - b.yaw)) || 1; this.puffs.add(b.x - fx * 2 + fz * s * 1.5, 0.3, b.z - fz * 2 - fx * s * 1.5, FOAM, 0.34 + Math.random() * 0.34, 0.5, fz * s * 6, 3, -fx * s * 6, 9) }
+    // Drops thrown off the sheets of spray that are part of each boat.
+    if (some(30 * v)) for (const s of [-1, 1]) { const out = 1.6 + Math.random() * 0.9; this.puffs.add(b.x + fx * r() * 2 + fz * s * out, b.y + 0.7, b.z + fz * r() * 2 - fx * s * out, FOAM, 0.07 + Math.random() * 0.1, 0.5, fx * b.v * 0.5 + fz * s * (2 + v * 3), 2 + v * 2.5, fz * b.v * 0.5 - fx * s * (2 + v * 3), 11) }
+    if (some(b.def.id === 'hot' ? 44 * v : 24 * v)) { const tall = b.def.id === 'hot' ? 8 : 3.6; this.puffs.add(b.x - fx * 3.9 + r(), b.y + 0.2, b.z - fz * 3.9 + r(), FOAM, 0.08 + Math.random() * 0.14, 0.6, fx * b.v * 0.3 + r() * 3, tall * v, fz * b.v * 0.3 + r() * 3, 10) }
+    if (b.slide > 0.2 && some(44 * b.slide)) { const s = Math.sign(Math.sin(b.way - b.yaw)) || 1; this.puffs.add(b.x - fx * 2 + fz * s * 1.5, 0.3, b.z - fz * 2 - fx * s * 1.5, FOAM, 0.1 + Math.random() * 0.18, 0.5, fz * s * 7, 3.4, -fx * s * 7, 9) }
   }
   private draw() { this.light.follow(this.view.focus, this.view.reach); this.renderer.render(this.scene, this.view.camera) }
   /** Lowers the resolution, a step at a time, if the device can't keep up. */

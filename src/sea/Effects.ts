@@ -4,12 +4,13 @@ import type { Post } from './Hull'
 import { CREAM, DARK, RED, YELLOW } from './Scenery'
 import type { Sea } from './Sea'
 import { Batch, flat } from './Shapes'
+import { afloat } from './Water'
 import type { Colour } from './Shapes'
 
 const m4 = new Matrix4(), q = new Quaternion(), p = new Vector3(), s = new Vector3(), axis = new Vector3(), lean = new Quaternion(), UP = new Vector3(0, 1, 0)
 
 /** Chunky round puffs: spray, smoke and splinters. */
-const PUFFS = 260
+const PUFFS = 520
 export class Puffs {
   readonly mesh = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshLambertMaterial({ flatShading: true, emissive: 0xffffff, emissiveIntensity: 0.12 }), PUFFS)
   private list = Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 9, life: 1, size: 0, fall: 0 }))
@@ -24,14 +25,16 @@ export class Puffs {
   burst(x: number, y: number, z: number, colours: number[], n: number, size: number, speed: number, fall = 9) {
     for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random() * 0.8); this.add(x, y, z, colours[i % colours.length], size * (0.5 + Math.random()), 0.45 + Math.random() * 0.45, Math.cos(a) * v, 1 + Math.random() * speed * 0.7, Math.sin(a) * v, fall) }
   }
-  splash(x: number, z: number, big: number) { this.burst(x, 0.4, z, [0xeaf7fa, 0xffffff, 0xbfe3ec], Math.round(26 * big), 0.42 * big, 8 * big); this.burst(x, 0.2, z, [0xeaf7fa], Math.round(12 * big), 0.8 * big, 4 * big, 0) }
+  splash(x: number, z: number, big: number) { this.burst(x, 0.4, z, [0xeaf7fa, 0xffffff, 0xbfe3ec], Math.round(44 * big), 0.1 + 0.16 * big, 4 + 6 * big); this.burst(x, 0.2, z, [0xffffff, 0xeaf7fa], Math.round(16 * big), 0.34 * big, 3 + 3 * big, 6) }
   update(dt: number) {
     this.list.forEach((o, i) => {
       o.age += dt
       const t = o.age / o.life
       if (t < 1) { o.x += o.vx * dt; o.y = Math.max(0.05, o.y + o.vy * dt); o.z += o.vz * dt; o.vy -= o.fall * dt; if (!o.fall) { o.vx *= 1 - 2 * dt; o.vz *= 1 - 2 * dt } }
       const r = t < 1 ? o.size * (o.fall ? 1 - t * 0.7 : Math.sin(Math.PI * Math.min(1, t * 0.82 + 0.18))) : 0
-      this.mesh.setMatrixAt(i, m4.compose(p.set(o.x, o.y, o.z), q.identity(), s.setScalar(r)))
+      const v = o.fall ? Math.hypot(o.vx, o.vy, o.vz) : 0 // drops are drawn out along the way they fly
+      if (v > 1) q.setFromUnitVectors(UP, axis.set(o.vx, o.vy, o.vz).divideScalar(v)); else q.identity()
+      this.mesh.setMatrixAt(i, m4.compose(p.set(o.x, o.y, o.z), q, s.set(r, r * (1 + Math.min(1.8, v * 0.13)), r)))
     })
     this.mesh.instanceMatrix.needsUpdate = true
   }
@@ -41,22 +44,23 @@ export class Puffs {
 export function glow(w: number, h: number, colour: number, level: (u: number, v: number) => number) {
   const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')!, image = ctx.createImageData(w, h)
   canvas.width = w; canvas.height = h
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = level((x + 0.5) / w, (y + 0.5) / h) * 255; image.data.set([v, v, v, 255], (y * w + x) * 4) }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = Math.min(1, level((x + 0.5) / w, (y + 0.5) / h)) ** (1 / 2.2) * 255; image.data.set([v, v, v, 255], (y * w + x) * 4) }
   ctx.putImageData(image, 0, 0)
-  return new MeshBasicMaterial({ map: new CanvasTexture(canvas), color: colour, transparent: true, blending: AdditiveBlending, depthWrite: false })
+  const map = new CanvasTexture(canvas); map.colorSpace = SRGBColorSpace // most of the steps go to the faint end, so that it fades without rings
+  return new MeshBasicMaterial({ map, color: colour, transparent: true, blending: AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -6000 })
 }
 /** A round pool of light. */
 export const pool = (colour: number) => glow(128, 128, colour, (u, v) => 0.8 * Math.max(0, 1 - Math.hypot(u - 0.5, v - 0.5) * 2) ** 1.8)
 /** A searchlight on the water ahead of a boat. */
 export function searchlight(reach = 34) {
-  const material = glow(128, 256, 0xffe2a4, (u, v) => { const far = 1 - v, across = Math.abs(u - 0.5) / (0.03 + far * 0.24); return Math.min(1, 0.62 * Math.exp(-across * across) * (1 - far) ** 1.3 * Math.min(1, far * 8)) })
-  const m = new Mesh(new PlaneGeometry(reach * 0.8, reach).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0.14, reach / 2 + 3), material)
+  const material = glow(128, 256, 0xffe2a4, (u, v) => { const far = 1 - v, across = Math.abs(u - 0.5) / (0.03 + far * 0.24); return Math.min(1, 0.4 * Math.exp(-across * across) * (1 - (u * 2 - 1) ** 2) ** 2 * (1 - far) ** 1.3 * Math.min(1, far * 8)) })
+  const m = new Mesh(new PlaneGeometry(reach * 0.8, reach, 12, 16).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0.14, reach / 2 + 3), afloat(material))
   m.renderOrder = 4
   return m
 }
 /** The lighthouse's beam: a long fan of light that sweeps round, and a shorter one behind it. */
 export function beam(at: { x: number; z: number }) {
-  const L = 170, m = glow(128, 256, 0xffeebb, (u, v) => { const far = Math.abs(v - 0.5) * 2, a = Math.abs(u - 0.5) / (0.015 + far * 0.32); return (v > 0.5 ? 0.5 : 1) * 0.34 * Math.exp(-a * a * 1.6) * (1 - far) ** 0.7 })
+  const L = 170, m = glow(128, 256, 0xffeebb, (u, v) => { const far = Math.abs(v - 0.5) * 2, a = Math.abs(u - 0.5) / (0.015 + far * 0.32); return (v > 0.5 ? 0.5 : 1) * 0.42 * Math.exp(-a * a * 1.6) * (1 - far) ** 1.6 * (1 - (u * 2 - 1) ** 2) ** 2 }) // all gone by the edges, or they show
   m.depthTest = false
   const mesh = new Mesh(new PlaneGeometry(90, L * 2).rotateX(-Math.PI / 2), m)
   mesh.position.set(at.x, 0.2, at.z); mesh.renderOrder = 5
@@ -69,14 +73,14 @@ export function words(text: string, colour: string, width: number, x: number, z:
   canvas.width = Math.ceil(ctx.measureText(text).width) + 30; canvas.height = 150
   ctx.font = font; ctx.fillStyle = colour; ctx.textBaseline = 'middle'; ctx.fillText(text, 15, 80)
   const map = new CanvasTexture(canvas); map.colorSpace = SRGBColorSpace; map.anisotropy = 4
-  const m = new Mesh(new PlaneGeometry(width, width * canvas.height / canvas.width).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity }))
+  const m = new Mesh(new PlaneGeometry(width, width * canvas.height / canvas.width, Math.ceil(width / 1.5), 3).rotateX(-Math.PI / 2), afloat(new MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity })))
   m.position.set(x, y, z); m.rotation.y = ry; m.renderOrder = 1
   return m
 }
 
 /** The buoy on the logo, floating at y = 0. */
 export function buoy(b: Batch, top: Colour = YELLOW, float: Colour = RED) {
-  b.cylinder(float, 0.92, 0.72, { y: -0.3 }, 12, 1.12).cylinder(CREAM, 1.13, 0.3, { y: 0.12 }, 12, 1.13).cylinder(float, 1.1, 0.26, { y: 0.42 }, 12, 0.72)
+  b.cylinder(float, 0.92, 0.7, { y: -0.3 }, 12, 1.12).cylinder(CREAM, 1.13, 0.3, { y: 0.12 }, 12, 1.13).cylinder(float, 1.1, 0.26, { y: 0.42 }, 12, 0.72)
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, c = Math.cos(a), z = Math.sin(a); b.box(DARK, 0.1, 1.9, 0.1, { x: c * 0.42, y: 0.62, z: z * 0.42, rz: c * 0.17, rx: -z * 0.17 }) }
   return b.box(DARK, 0.7, 0.08, 0.08, { y: 1.35 }).box(DARK, 0.08, 0.08, 0.7, { y: 1.35 }).box(top, 0.62, 0.6, 0.62, { y: 2.35 }).box(DARK, 0.68, 0.08, 0.68, { y: 2.3 }).cone(top, 0.4, 0.34, { y: 2.95 }, 8)
 }
@@ -99,7 +103,7 @@ export class Buoys {
       mine.forEach((o, i) => this.list.push({ o, mesh, i, tilt: 0, speed: 0, slide: 0 })); this.root.add(mesh)
     }
     this.lamps = posts.filter(o => o.kind !== 'pots' && o.kind !== 'rock')
-    if (this.lamps.length) { this.pools = new InstancedMesh(new PlaneGeometry(13, 13).rotateX(-Math.PI / 2), pool(0xffb43c), this.lamps.length); this.pools.frustumCulled = false; this.pools.renderOrder = 4; this.root.add(this.pools) }
+    if (this.lamps.length) { this.pools = new InstancedMesh(new PlaneGeometry(13, 13, 8, 8).rotateX(-Math.PI / 2), afloat(pool(0xffb43c)), this.lamps.length); this.pools.frustumCulled = false; this.pools.renderOrder = 4; this.root.add(this.pools) }
   }
   mood(glow: number) { PAINT.color.setRGB(1 + glow * 1.6, 1 + glow * 1.2, 1 + glow * 0.7); if (this.pools) { this.pools.visible = glow > 0; (this.pools.material as MeshBasicMaterial).opacity = glow } }
   update(dt: number, sea: Sea) {

@@ -5,15 +5,17 @@ import type { Mood } from '../sea/Light'
 import { boulder, CREAM, DARK, GLASS, Ground, house, jetty, Kit, noise, RED, scatter, sheep, STEEL, WHITE, YELLOW } from '../sea/Scenery'
 import { ahead, far } from '../sea/Sea'
 import type { Point, Sea } from '../sea/Sea'
-import { Batch, flat, seeded, shade, snow } from '../sea/Shapes'
-import { Water } from '../sea/Water'
+import { Batch, flat, Grid, seeded, shade, snow } from '../sea/Shapes'
+import { afloat as swell, Water } from '../sea/Water'
 import { RAMP } from './Boat'
 import type { Course } from './Coast'
 import type { Place } from './Courses'
+import { afloat, SHIRTS, shores } from './Seaside'
+import type { Site, Spot } from './Seaside'
 
-const INK = 0x0b2430, ORANGE = 0xf07a22, GREEN = 0x2f9d5b, SHIRTS = [0xdf3b30, 0xffbe3d, 0x4fb0c9, 0xf6f3ea, 0x74b98a, 0xe98a7a, 0x8d5bd1, 0x3f7fd0]
+const INK = 0x0b2430, ORANGE = 0xf07a22, GREEN = 0x2f9d5b
 const m4 = new Matrix4(), q = new Quaternion(), p3 = new Vector3(), one = new Vector3(1, 1, 1), UP = new Vector3(0, 1, 0)
-const decal = (b: Batch, opacity: number) => { const m = new Mesh(b.geometry(), new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, opacity })); m.renderOrder = 1; return m }
+const decal = (b: Batch, opacity: number) => { const m = new Mesh(b.geometry(), swell(new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, opacity }))); m.renderOrder = 1; return m }
 
 /** One course: the islands, the marks that show the way, and everybody who has come to watch. */
 export class World {
@@ -25,10 +27,11 @@ export class World {
   private flags = new Flags()
   private gulls: Gulls
   private lamp?: Mesh
-  private floats: { mesh: InstancedMesh; at: Point[] }[] = []
+  /** Whatever rides on the swell without moving about, and what it's painted with. */
+  private afloat = new Grid(48)
+  private paint = swell(flat())
   private ramps: { mesh: Group; x: number; z: number; yaw: number }[] = []
-  private moored: { mesh: Group; x: number; z: number; yaw: number }[] = []
-  private crowd: { mesh: InstancedMesh; at: { x: number; y: number; z: number; yaw: number; a: number }[] }[] = []
+  private crowd: { mesh: InstancedMesh; at: Spot[] }[] = []
 
   constructor(course: Course) {
     const { track, land } = this.course = course, { def } = track, kit = this.kit = new Kit(def.name.length * 977 + 13), rand = seeded(def.name.length * 331 + 7)
@@ -45,38 +48,39 @@ export class World {
     this.water = new Water(land)
     homes.forEach(h => house(kit, h.x, h.z, h.y, (rand() - 0.5) * 0.3))
     if (light) { lighthouse(kit, light); this.lamp = beam(light) }
-    scatter(kit, land, ground, 1700, (x, z) => (land.isle(x, z).kind !== 'ice') && !homes.some(h => Math.hypot(h.x - x, h.z - z) < 5.4) && !(light && far(light, { x, z }) < 9))
     this.buoys = new Buoys(land.posts, { green: b => buoy(b, GREEN, GREEN), red: b => buoy(b, RED, RED) })
     this.gulls = new Gulls(land.isles.map(i => ({ x: i.shape.reduce((s, [x]) => s + x, 0) / i.shape.length, z: i.shape.reduce((s, [, z]) => s + z, 0) / i.shape.length })))
     // Jetties and moorings, where they won't be run over.
-    const shore = land.outlines.flatMap((line, i) => (def.isles[i].look ? line : []).map(p => { const o = land.seaward(p.x, p.z); return { x: p.x - o.x * 0.5, z: p.z - o.z * 0.5, yaw: Math.atan2(o.x, o.z), out: off(p.x, p.z) - track.half } })), piers: Point[] = [], inside = (p: Point) => p.x > 8 && p.z > 8 && p.x < land.width - 8 && p.z < land.depth - 8
+    const shore = land.outlines.flatMap((line, i) => (def.isles[i].look ? line : []).map(p => { const o = land.seaward(p.x, p.z); return { x: p.x - o.x * 0.5, z: p.z - o.z * 0.5, yaw: Math.atan2(o.x, o.z), out: off(p.x, p.z) - track.half } })), piers: (Point & { yaw: number })[] = [], inside = (p: Point) => p.x > 8 && p.z > 8 && p.x < land.width - 8 && p.z < land.depth - 8
     for (const p of shore) {
       const end = ahead(p, 12)
       if (piers.length > 5 || !inside(end) || off(end.x, end.z) < track.half + 8 || land.shore(end.x, end.z) < 7 || piers.some(o => far(o, p) < 50)) continue
       const colour = kit.pick([YELLOW, 0x4fb0c9, 0xe98a7a]); piers.push(p); jetty(kit, p, 10, 3.2, colour); const f = ahead(p, 7.6, 1.5); this.flags.add(f.x, 6.4, f.z, colour)
     }
-    for (let i = 0; i < 900 && this.moored.length < 14; i++) { // ponytail: scenery, not walls. They're far enough off the course that only a very lost boat goes through one
+    // Everything beside the course, and then a few boats further out, and trees wherever there's still room.
+    const taken: Site['taken'] = [...homes.map((h): Site['taken'][number] => [h.x, h.z, 4.6]), ...piers.map((p): Site['taken'][number] => { const m = ahead(p, 4); return [m.x, m.z, 9] })], people: Spot[] = [], site = { kit, course, ground, afloat: this.afloat, taken, people, off }
+    if (light) taken.push([light.x, light.z, 9])
+    afloat(site); shores(site)
+    for (let i = 0, n = 0; i < 900 && n < 14; i++) { // ponytail: scenery, not walls. They're far enough off the course that only a very lost boat goes through one
       const x = rand() * land.width, z = rand() * land.depth, d = land.shore(x, z)
-      if (!inside({ x, z }) || d < 5 || d > 26 || off(x, z) < track.half + 13 || this.moored.some(o => far(o, { x, z }) < 13) || piers.some(o => far(o, { x, z }) < 15)) continue
-      const mesh = model(moored(this.moored.length % 3, kit.pick(SHIRTS))); mesh.position.set(x, 0, z); this.moored.push({ mesh, x, z, yaw: rand() * 6 })
+      if (!inside({ x, z }) || d < 5 || d > 26 || off(x, z) < track.half + 13 || taken.some(([u, v, r]) => Math.hypot(u - x, v - z) < r + 5)) continue
+      taken.push([x, z, 5]); moored(n++ % 3, kit.pick(SHIRTS), this.afloat.put({ x, z }, rand() * 6))
     }
+    scatter(kit, land, ground, 1900, (x, z) => land.isle(x, z).kind !== 'ice' && !taken.some(([u, v, r]) => Math.hypot(u - x, v - z) < r + 0.9))
     this.marks()
-    this.spectators(ground, off, rand)
-    this.root.add(this.water.root, ...ground.meshes(), kit.root(), this.buoys.root, this.flags.root, this.gulls.mesh, this.gulls.shadows, ...this.moored.map(m => m.mesh), ...this.ramps.map(r => r.mesh))
+    this.spectators(ground, off, rand, people)
+    this.root.add(this.water.root, ...ground.meshes(), kit.root(), this.buoys.root, this.flags.root, this.gulls.mesh, this.gulls.shadows, ...this.afloat.meshes(this.paint), ...this.ramps.map(r => r.mesh))
     if (this.lamp) this.root.add(this.lamp)
     // The name of the course, on the water by the start line.
     const at = track.beside(58, 0), turn = Math.abs(Math.sin(at.yaw)) > 0.7 ? 0 : Math.PI / 2
     void document.fonts.load('italic 900 100px Barlow').then(() => this.root.add(words(def.name.toUpperCase(), '#ffffff', turn ? 26 : 34, at.x, at.z, { opacity: 0.5, ry: turn })))
   }
-  /** What shows the way: floats round the bends, arrows, ramps, and a chequered line to finish at. */
+  /** What shows the way: arrows, ramps, and a chequered line to finish at. */
   private marks() {
-    const { track } = this.course, lists: Point[][] = [[], []], arrows = new Batch()
+    const { track } = this.course, arrows = new Batch()
     for (const b of track.bends) {
-      const boom = track.boom((b.from + b.to) / 2) === b
-      if (boom) { let i = 0; for (let s = b.from - 4; s < b.to + 4; s += 1.25 * track.half / (track.half - Math.min(track.half * 0.4, 4))) lists[Math.floor(i++ / 3) % 2].push(track.beside(s, b.side * (track.half + 0.5))) }
       for (let s = b.from - 16; s < b.to; s += 13) { const f = track.beside(s, 0), h = f.yaw; for (const k of [-1, 1]) arrows.poly(YELLOW, [[0, 2.2], [k * 2.4, -0.4], [k * 2.4, -1.9], [0, 0.7]], { x: f.x, y: 0.07, z: f.z, ry: h }) }
     }
-    lists.forEach((at, i) => { const b = new Batch().blob(i ? WHITE : ORANGE, 0.6, { y: 0.12, sy: 0.85 }, 1), mesh = new InstancedMesh(b.geometry(), flat(), Math.max(1, at.length)); mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = at.length; this.floats.push({ mesh, at }); this.root.add(mesh) })
     this.root.add(decal(arrows, 0.5))
     for (const [at, d] of track.def.ramps) {
       const f = track.beside(at * track.length, d), mesh = model(ramp()); mesh.position.set(f.x, 0, f.z); mesh.rotation.y = f.yaw
@@ -98,8 +102,8 @@ export class World {
     this.root.add(mark, top)
   }
   /** A crowd wherever there's land beside the course: people, or penguins where there's nobody else. */
-  private spectators(ground: Ground, off: (x: number, z: number) => number, rand: () => number) {
-    const { track, land } = this.course, people: World['crowd'][number]['at'] = [], birds: typeof people = [], flock: typeof people = []
+  private spectators(ground: Ground, off: (x: number, z: number) => number, rand: () => number, people: Spot[]) {
+    const { track, land } = this.course, birds: typeof people = [], flock: typeof people = []
     for (const p of land.outlines.flat()) {
       const o = land.seaward(p.x, p.z), near = off(p.x, p.z) - track.half
       for (let k = 0; k < 3; k++) {
@@ -121,16 +125,15 @@ export class World {
   }
   mood(m: Mood) {
     snow.value = this.course.track.def.light === 'snow' ? 1 : 0
-    this.water.mood(m.deep, m.shallow, m.glint, m.foam, m.shade); this.kit.mood(m.leaves, m.glow); this.buoys.mood(m.glow); if (this.lamp) this.lamp.visible = m.glow > 0.3
-    for (const { mesh } of this.floats) (mesh.material as MeshBasicMaterial).color.setRGB(1 + m.glow * 2, 1 + m.glow * 1.6, 1 + m.glow)
+    this.water.mood(m); this.kit.mood(m.leaves, m.glow); this.buoys.mood(m.glow); if (this.lamp) this.lamp.visible = m.glow > 0.3
+    this.paint.color.setRGB(1 + m.glow * 1.8, 1 + m.glow * 1.4, 1 + m.glow * 0.9)
   }
-  update(dt: number, sea: Sea) {
+  /** at: what the camera is looking at. */
+  update(dt: number, sea: Sea, at: Point) {
     const { time } = sea
-    this.water.update(sea); this.buoys.update(dt, sea); this.flags.update(time); this.gulls.update(time, dt); if (this.lamp) this.lamp.rotation.y = time * 0.62
-    const lean = (g: Group, x: number, z: number, yaw: number, e: number, extra = 0) => { g.position.y = sea.swell(x, z); g.rotation.set((sea.swell(x, z + e) - sea.swell(x, z - e)) / (e * -2.4), yaw, (sea.swell(x + e, z) - sea.swell(x - e, z)) / (e * 2) + extra) }
-    this.moored.forEach((m, i) => lean(m.mesh, m.x, m.z, m.yaw + Math.sin(time * 0.25 + i) * 0.05, 1.6, Math.sin(time * 1.1 + i * 2.3) * 0.03))
+    this.water.update(sea, at); this.buoys.update(dt, sea); this.flags.update(time); this.gulls.update(time, dt); if (this.lamp) this.lamp.rotation.y = time * 0.62
+    const lean = (g: Group, x: number, z: number, yaw: number, e: number) => { g.position.y = sea.swell(x, z); g.rotation.set((sea.swell(x, z + e) - sea.swell(x, z - e)) / (e * -2.4), yaw, (sea.swell(x + e, z) - sea.swell(x - e, z)) / (e * 2)) }
     this.ramps.forEach(r => lean(r.mesh, r.x, r.z, r.yaw, 4))
-    for (const { mesh, at } of this.floats) { at.forEach((o, i) => mesh.setMatrixAt(i, m4.compose(p3.set(o.x, sea.swell(o.x, o.z), o.z), q.identity(), one))); mesh.instanceMatrix.needsUpdate = true }
     for (const { mesh, at } of this.crowd) { at.forEach((o, i) => mesh.setMatrixAt(i, m4.compose(p3.set(o.x, o.y + Math.max(0, Math.sin(time * 6 + o.a)) * (mesh.instanceColor ? 0.35 : 0.06), o.z), q.setFromAxisAngle(UP, o.yaw + Math.sin(time * 1.4 + o.a) * 0.2), one))); mesh.instanceMatrix.needsUpdate = true }
   }
   dispose() { this.root.removeFromParent(); dispose(this.root) }

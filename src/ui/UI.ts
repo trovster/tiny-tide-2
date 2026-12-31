@@ -67,7 +67,7 @@ export class UI {
           <div class="rivals" role="radiogroup" aria-label="Rivals"><b>Rivals</b>${MANNERS.map((m, i) => `<label class="pill"><input type="radio" name="manners" value="${i}"><span>${m.name}</span></label>`).join('')}</div>
           <button class="big to-garage"><span>Choose your boat</span> ${icons.right}</button>
         </div>
-        <p class="keys"><span><kbd>← → ↑</kbd> or <kbd>A D W</kbd> Drive</span><span><kbd>↓</kbd> or <kbd>S</kbd> Astern</span><span><kbd>Space</kbd> Boost</span><span><kbd>R</kbd> Reset</span></p>
+        <p class="keys"><span><kbd>← → ↑ ↓</kbd> or <kbd>WASD</kbd> Drive</span><span><kbd>Space</kbd> Slow down</span><span><kbd>B</kbd> Boost</span><span><kbd>R</kbd> Reset</span></p>
       </section>
       <section class="garage" aria-label="Boathouse">
         <button class="back" aria-label="Back to the courses">${icons.left}</button>

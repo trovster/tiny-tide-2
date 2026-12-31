@@ -31,8 +31,8 @@ export const COURSES: CourseDef[] = [
     isles: [
       { name: 'Stampsay', look: 'town', hills: 5, shape: [[120, 225], [190, 218], [260, 226], [335, 215], [360, 160], [318, 100], [240, 140], [150, 92], [96, 130], [92, 180]] },
       { name: 'Puffin Rock', kind: 'rock', hills: 6, shape: [[198, 4], [276, 6], [262, 44], [238, 66], [212, 46]] },
-      { name: 'Mullet', look: 'farm', hills: 4, shape: [[420, 290], [490, 260], [500, 360], [340, 360], [380, 312]] },
-      { name: 'Ewist', look: 'wild', hills: 6, shape: [[-30, -30], [80, -20], [50, 40], [10, 84], [-30, 90]] },
+      { name: 'Mullet', look: 'farm', hills: 4, shape: [[436, 206], [520, 180], [520, 390], [330, 390], [350, 312], [414, 286]] },
+      { name: 'Ewist', look: 'wild', hills: 6, shape: [[-40, -40], [130, -40], [112, 28], [50, 76], [26, 150], [-40, 176]] },
     ],
   },
   { // tight and twisty
@@ -45,6 +45,8 @@ export const COURSES: CourseDef[] = [
       { name: 'Hen', kind: 'rock', hills: 4, shape: [[272, 74], [336, 76], [310, 108], [268, 112]] },
       { name: 'Camp Coll', look: 'town', hills: 3, shape: [[238, 330], [262, 262], [318, 250], [352, 296], [350, 360], [230, 360]] },
       { name: 'Chick', kind: 'rock', hills: 4, shape: [[106, 6], [206, 4], [192, 66], [140, 58]] },
+      { name: 'Stampsay', look: 'town', hills: 3, shape: [[56, 300], [190, 298], [200, 390], [24, 390]] },
+      { name: 'Puffin Rock', kind: 'rock', hills: 6, shape: [[404, 74], [520, 60], [520, 190], [444, 190], [426, 120]] },
     ],
   },
   { // long, fast curves between the rocks
@@ -57,6 +59,8 @@ export const COURSES: CourseDef[] = [
       { name: 'Far Skerry', kind: 'rock', hills: 5, shape: [[440, 70], [500, 60], [500, 140], [420, 130], [396, 112]] },
       { name: 'Ewist', look: 'farm', hills: 6, shape: [[-30, 70], [50, 84], [86, 150], [30, 168], [-30, 190]] },
       { name: 'Stampsay', look: 'town', hills: 4, shape: [[170, 330], [240, 296], [320, 314], [330, 370], [160, 370]] },
+      { name: 'Gull Rock', kind: 'rock', hills: 6, shape: [[160, -40], [340, -40], [306, 28], [200, 36]] },
+      { name: 'Mullet', look: 'farm', hills: 4, shape: [[438, 246], [520, 236], [520, 390], [376, 390], [408, 318]] },
     ],
   },
   { // big waves, so everything is a ramp
@@ -67,6 +71,8 @@ export const COURSES: CourseDef[] = [
       { name: 'Lampay', look: 'wild', hills: 8, shape: [[104, 120], [200, 132], [330, 110], [374, 130], [376, 214], [300, 184], [214, 236], [116, 222], [96, 170]] },
       { name: 'Gull Rock', kind: 'rock', hills: 6, shape: [[180, -20], [300, -20], [276, 40], [232, 54], [200, 36]] },
       { name: 'Mullet', look: 'town', hills: 4, shape: [[264, 370], [280, 300], [310, 274], [370, 300], [390, 370]] },
+      { name: 'Ewist', look: 'farm', hills: 5, shape: [[448, 84], [520, 70], [520, 310], [452, 290], [446, 190]] },
+      { name: 'Wee Skerry', kind: 'rock', hills: 5, shape: [[-40, 110], [16, 124], [20, 236], [-40, 250]] },
     ],
     lighthouse: [150, 172],
   },
@@ -80,6 +86,7 @@ export const COURSES: CourseDef[] = [
       { name: 'Hen', kind: 'rock', hills: 4, shape: [[220, 0], [262, 0], [256, 96], [226, 96]] },
       { name: 'Eggsay', look: 'farm', hills: 4, shape: [[380, 232], [440, 222], [500, 230], [500, 370], [380, 370]] },
       { name: 'Camp Coll', look: 'town', hills: 3, shape: [[-30, 250], [140, 246], [160, 300], [150, 370], [-30, 370]] },
+      { name: 'Ewist', look: 'wild', hills: 4, shape: [[-40, 66], [16, 78], [18, 178], [-40, 190]] },
     ],
     lighthouse: [440, 296],
   },
@@ -93,6 +100,7 @@ export const COURSES: CourseDef[] = [
       { name: 'Growler', kind: 'ice', hills: 5, shape: [[424, 110], [490, 90], [490, 200], [420, 190], [412, 150]] },
       { name: 'Floe', kind: 'ice', hills: 4, shape: [[-20, 120], [50, 118], [70, 170], [40, 226], [-20, 240]] },
       { name: 'Camp Coll', look: 'town', hills: 5, shape: [[130, 370], [150, 296], [200, 270], [250, 306], [260, 370]] },
+      { name: 'Pack', kind: 'ice', hills: 6, shape: [[446, 236], [520, 226], [520, 390], [330, 390], [356, 322], [428, 290]] },
     ],
   },
 ]

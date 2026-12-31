@@ -1,17 +1,16 @@
-import { CircleGeometry, Color, CylinderGeometry, DirectionalLight, HemisphereLight, Mesh, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, ShadowMaterial } from 'three'
+import { CircleGeometry, Color, CylinderGeometry, DirectionalLight, HemisphereLight, Mesh, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, ShadowMaterial, TorusGeometry } from 'three'
 import type { WebGLRenderer } from 'three'
 import { buoy } from '../sea/Effects'
-import { paintMood } from '../sea/Fleet'
 import { Batch, flat, shade } from '../sea/Shapes'
 import { BOATS } from './Boat'
-import { BoatModel } from './Models'
+import { boatMood, BoatModel } from './Models'
 
 const RED = 0xdf3b30, CREAM = 0xf3ead6, INK = 0x0b2430, WOOD = 0xb48a5c, WALL = 0x1f5f74, TABLE = 4.1
 const HALF = Math.tan(15 * Math.PI / 180) // half of the camera's 30 degrees
 const LIFT = 0.72 // how high a boat stands on its chocks (m)
 
 /** A turntable, planked, with a striped edge. Each piece meets the next exactly, so that nothing overlaps. */
-function turntable() {
+export function turntable() {
   const b = new Batch(), n = 32, inner = TABLE - 0.4, slice = Math.PI * 2 / n
   for (let i = 0; i < n; i++) {
     const colour = i % 2 ? RED : 0xffffff, from = i * slice
@@ -22,14 +21,14 @@ function turntable() {
   return b.mesh()
 }
 /** The boathouse behind the big turntable. */
-function boathouse() {
+export function boathouse() {
   const b = new Batch(), wall = -8.6
   b.box(0x17495a, 90, 0.1, 60, { y: -0.5 })
   for (let x = -40; x <= 40; x += 2.6) b.box(0x123c4b, 0.1, 0.02, 60, { x, y: -0.41 })
-  b.box(WALL, 90, 40, 0.6, { y: -0.5, z: wall })
-  for (let y = 0; y < 26; y++) b.box(shade(WALL, y % 2 ? 0.9 : 1.05), 90, 0.86, 0.1, { y: y * 0.9 - 0.4, z: wall + 0.34 })
+  b.box(WALL, 90.2, 40, 0.6, { y: -0.5, z: wall })
+  for (let y = 0; y < 26; y++) b.box(shade(WALL, y % 2 ? 0.9 : 1.05), 89.8, 0.86, 0.1, { y: y * 0.9 - 0.4, z: wall + 0.34 })
   for (let i = 0; i < 88; i++) for (const row of [0, 1]) b.box((i + row) % 2 ? INK : CREAM, 0.7, 0.7, 0.1, { x: (i - 44) * 0.7, y: 6.2 + row * 0.7, z: wall + 0.48 }) // a chequered frieze
-  const ring = (x: number, y: number) => { for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; b.box(i % 3 ? 0xe5772e : 0xffffff, 0.62, 0.4, 0.34, { x: x + Math.cos(a) * 0.95, y: y + Math.sin(a) * 0.95 - 0.2, z: wall + 0.6, rz: a + Math.PI / 2 }) } }
+  const ring = (x: number, y: number) => { for (let i = 0; i < 8; i++) b.add(new TorusGeometry(0.95, 0.24, 10, i % 2 ? 7 : 3, Math.PI * (i % 2 ? 0.36 : 0.14)), i % 2 ? 0xe5772e : 0xffffff, { x, y, z: wall + 0.66, rz: Math.PI * (Math.floor(i / 2) * 0.5 + (i % 2 ? 0.14 : 0)) }) }
   ring(-6.4, 3.4); ring(6.4, 3.4)
   for (const s of [-1, 1]) { b.box(WOOD, 0.16, 6, 0.12, { x: s * 1.7, y: 0.6, z: wall + 0.62, rz: s * 0.62 }).box(RED, 0.46, 1.5, 0.12, { x: s * 1.7 - s * 3.7, y: 5, z: wall + 0.6, rz: s * 0.62 }) } // crossed oars
   for (const x of [-10.6, 10.6]) { // shelves of paint
@@ -68,7 +67,7 @@ export class Showroom {
   async warm(renderer: WebGLRenderer) { await renderer.compileAsync(this.scene, this.camera) }
   /** Colours and numbers are one for each boat. Only what has changed is made again. */
   dress(colours: number[], numbers: number[]) {
-    paintMood(0)
+    boatMood(0)
     BOATS.forEach((def, i) => {
       const look = `${colours[i]} ${numbers[i]}`
       if (this.looks[i] === look) return

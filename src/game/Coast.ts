@@ -6,14 +6,16 @@ import type { CourseDef, Place } from './Courses'
 import { Track } from './Track'
 
 const ROOM = 4.5 // metres of water between the buoys and the shore, at the least
+const HUG = 34 // shores that are nearer than this are drawn in, so that there's something to go past
 
-/** Cuts an island back to the edge of the course. */
+/** Fits an island to the edge of the course: cut back where it's in the way, and drawn out where it's close. */
 function carve(shape: [number, number][], track: Track): [number, number][] {
   const room = track.half + ROOM
   return loop(shape, 9).map(p => {
     let near = track.points[0], d = Infinity
     for (const q of track.points) { const e = far(p, q); if (e < d) { d = e; near = q } }
-    return d < room ? [near.x + (p.x - near.x) / d * room, near.z + (p.z - near.z) / d * room] : [p.x, p.z]
+    const gap = d - room, to = room + (gap < 0 ? 0 : gap < HUG ? gap ** 2 / HUG : gap)
+    return [near.x + (p.x - near.x) / d * to, near.z + (p.z - near.z) / d * to]
   })
 }
 /** Buoys down both sides: green to starboard and red to port, as you go round. The floats do that job on the inside of a bend. */

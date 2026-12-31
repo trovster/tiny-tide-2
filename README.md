@@ -42,7 +42,8 @@ Rivals come in Polite, Pushy and Rude. There's a star for beating each, and beat
 | --- | --- | --- |
 | Steer | ← → or A D | Pads, bottom left (or a thumbstick, in the pause menu) |
 | Ahead / astern | ↑ ↓ or W S | Pads, bottom right |
-| Boost | Space | Pad, bottom right |
+| Slow down | Space | Astern pad |
+| Boost | B | Pad, bottom right |
 | Horn | H | – |
 | Back to the middle of the course | R | Button |
 | Pause / mute | P or Escape / M | Buttons |

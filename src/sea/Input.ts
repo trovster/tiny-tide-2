@@ -4,7 +4,7 @@ import { angle, clamp } from './Sea'
 export type Control = 'left' | 'right' | 'throttle' | 'brake' | 'action' | 'horn' | 'reset' | 'pause' | 'mute' | 'lights'
 const KEYS: Record<string, Control> = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'throttle', KeyW: 'throttle', ArrowDown: 'brake', KeyS: 'brake',
-  Space: 'action', KeyH: 'horn', KeyR: 'reset', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyL: 'lights',
+  KeyB: 'action', Space: 'brake', KeyH: 'horn', KeyR: 'reset', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', KeyL: 'lights',
 }
 
 /** Thumbstick: push the way you want to go, and the boat steers itself round. Pull back against the way it is facing, and it goes astern. x and z are the push on the map, up to 1 long. */
@@ -92,7 +92,7 @@ export class Input implements Drive {
       const d = stickDrive(this.stick.x, this.stick.z, yaw, this.back)
       this.back = d.back; this.throttle = d.throttle; this.brake = d.brake; target = d.steer; eager = 1.6
     } else {
-      this.throttle = this.isHeld('throttle') ? 1 : 0; this.brake = this.isHeld('brake') ? 1 : 0
+      this.throttle = this.isHeld('throttle') || this.isHeld('action') ? 1 : 0; this.brake = this.isHeld('brake') ? 1 : 0
       target = (this.isHeld('right') ? 1 : 0) - (this.isHeld('left') ? 1 : 0)
     }
     const rate = (target === 0 || Math.sign(target) !== Math.sign(this.steer) ? 7 : 4) * eager

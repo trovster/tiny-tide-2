@@ -25,25 +25,26 @@ const draw = (file, width, height, html, ...options) => {
 
 for (const dir of ['public/assets/ui', 'public/assets/img', 'brand']) mkdirSync(join(ROOT, dir), { recursive: true })
 for (const [name, size] of [['favicon-32', 32], ['apple-touch-icon', 180], ['icon-192', 192], ['icon-512', 512]]) {
-  draw(`public/assets/ui/${name}.png`, size, size, size > 32 ? ICON : ICON.replace('viewBox="0 0 512 512"', 'viewBox="36 36 440 440"'), '-alpha', 'off') // closer, at that size
+  draw(`public/assets/ui/${name}.png`, size, size, size > 32 ? ICON : ICON.replace('viewBox="0 0 512 512"', 'viewBox="18 30 456 456"'), '-alpha', 'off') // closer, at that size
 }
 // Not trimmed to the drawing: this is the smallest box that holds all three Tiny Tides' logos, so that they line up with each other.
 const BOX = ['-crop', '1429x922+30+32', '+repage', '-resize', '1200x', '-quality', '90']
 draw('public/assets/ui/logo.webp', 1500, 1100, LOGO, ...BOX)
 draw('brand/lettering.webp', 1500, 1100, LETTERING, ...BOX)
 
-// The social card: the title screen without its buttons, and two boats in the air at once.
+// The social card: the title screen without its buttons, and boats coming off a ramp.
 const SCENE = `(async () => {
   const g = game; g.ui.choice.course = 0; g.ui.choice.manners = 2; g.start()
   const r = g.race, b = r.player.boat, [at, d] = r.track.def.ramps[1], s = at * r.track.length
   r.auto = true; while (r.countdown) r.step(1 / 120)
-  r.racers.forEach((o, i) => { const k = [0, 1, 4, 2, 3, 5][i]; o.boat.reset(s - 34 - k * 7.5 + (i === 2 ? 10 : 0), d + [0, 7, 9, 3.4, -2, 5][i]); o.boat.v = 29; o.driver.keen = !i; o.boat.charge = 1 })
-  for (let n = 0; n < 400 && !(b.flight > 0.24); n++) r.step(1 / 120)
-  g.view.framing = { ...g.view.framing, low: 50, high: 50, lead: 0 }; const x = b.x, z = b.z
+  r.racers.forEach((o, i) => { o.boat.reset(s - 34 + [0, -3, -11, -20, -14, -26][i], d + [0, -7.5, -6, 1, 8, 9][i]); o.boat.v = 29; o.driver.keen = !i; o.boat.charge = 1 })
+  for (let n = 0; n < 400 && !(b.flight > 0.3); n++) r.step(1 / 120)
   g.mode = 'title'; g.ui.title = () => {}; document.body.dataset.screen = 'title'
-  g.look = (dt, snap) => g.view.update({ x: x + 1, z: z + 1 }, { vx: 0, vz: 0 }, dt, 0.24, snap); g.look(0, true)
+  const { focus, camera } = g.view, f = Math.sin(b.yaw), h = Math.cos(b.yaw), x = b.x, z = b.z
+  g.look = () => { focus.set(x - f * 4, 0, z - h * 4); g.view.reach = 46; camera.fov = 40; camera.updateProjectionMatrix(); const to = (on, right, y) => [x + f * on - h * right, y, z + h * on + f * right]; camera.position.set(...to(14.5, 14.5, 6.4)); camera.lookAt(...to(-7.6, -5, 2.4)) }
+  g.look()
   document.head.insertAdjacentHTML('beforeend', '<style>.setup, .keys, .tools, .hud, .touch-controls, .toast { display: none !important } .title { --logo: 540px; --logo-left: 5vw; --logo-top: calc(50dvh - var(--logo) / 3) }</style>')
-  await new Promise(r => setTimeout(r, 90)) // a little spray
+  await new Promise(r => setTimeout(r, 160)) // a little spray
   g.renderer.setAnimationLoop(null); g.draw()
 })()`
 const chrome = spawn(BIN, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${work}/profile`, '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars', '--mute-audio', 'about:blank'], { stdio: 'ignore' })
