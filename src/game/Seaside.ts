@@ -206,7 +206,7 @@ export function afloat(site: Site) {
     boom(site, b.from - 4, b.to + 4, b.side * (track.half + 0.5))
     for (const t of [0.12, 0.5, 0.88]) { const p = beside(b.from + (b.to - b.from) * t, -b.side, 3.4, 1.6); if (p) mark(site, p, t === 0.5 ? YELLOW : RED) }
   }
-  for (const s of [26, 60, -26, -58]) pair(side => { const at = beside(s, side, 9.5, 12, -7); if (at && [-12, 12].every(u => { const p = ahead(at, 4.5, u); return off(p.x, p.z) > track.half + 3 })) stand(site, at, 22, s === 26 || s === -26 ? RED : 0x3f7fd0) })
+  for (const s of [26, 60, -26, -58]) pair(side => { const at = beside(s, side, 9.5, 12, -7); if (at && [-12, 12].every(u => { const p = ahead(at, 4.5, u); return off(p.x, p.z) > track.half + 2 })) stand(site, at, 22, s === 26 || s === -26 ? RED : 0x3f7fd0) })
   for (let s = 12; s < track.length; s += 17) pair(side => { if (rand() < 0.3) return; const at = beside(s, side, 2.9, 0.8); if (at) site.flags.push({ ...at, yaw: at.yaw + Math.PI / 2, r: 0.5, kind: 'feather' + Math.floor(s / 90) % 3, down: false, dx: 0, dz: 0, wobble: 0 }) })
   for (let s = 44; s < track.length; s += 58) { const at = beside(s, Math.floor(s / 58) % 2 ? 1 : -1, 5.4, 2.6) ?? beside(s, Math.floor(s / 58) % 2 ? -1 : 1, 5.4, 2.6); if (at) marshal(site, at) }
   for (let s = 0; s < track.length; s += 21) pair(side => { if (rand() < 0.42) return; const n = 2 + Math.floor(rand() * 3), at = beside(s, side, 9.6 + rand() * 6, n * 1.5 + 2.6, 2.4); if (at) raft(site, at, n) })
