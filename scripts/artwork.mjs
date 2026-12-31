@@ -27,8 +27,10 @@ for (const dir of ['public/assets/ui', 'public/assets/img', 'brand']) mkdirSync(
 for (const [name, size] of [['favicon-32', 32], ['apple-touch-icon', 180], ['icon-192', 192], ['icon-512', 512]]) {
   draw(`public/assets/ui/${name}.png`, size, size, size > 32 ? ICON : ICON.replace('viewBox="0 0 512 512"', 'viewBox="36 36 440 440"'), '-alpha', 'off') // closer, at that size
 }
-draw('public/assets/ui/logo.webp', 1500, 1100, LOGO, '-trim', '+repage', '-resize', '1200x', '-quality', '90')
-draw('brand/lettering.webp', 1500, 1100, LETTERING, '-trim', '+repage', '-resize', '1200x', '-quality', '90')
+// Not trimmed to the drawing: this is the smallest box that holds all three Tiny Tides' logos, so that they line up with each other.
+const BOX = ['-crop', '1429x922+30+32', '+repage', '-resize', '1200x', '-quality', '90']
+draw('public/assets/ui/logo.webp', 1500, 1100, LOGO, ...BOX)
+draw('brand/lettering.webp', 1500, 1100, LETTERING, ...BOX)
 
 // The social card: the title screen without its buttons, and two boats in the air at once.
 const SCENE = `(async () => {
@@ -40,7 +42,7 @@ const SCENE = `(async () => {
   g.view.framing = { ...g.view.framing, low: 50, high: 50, lead: 0 }; const x = b.x, z = b.z
   g.mode = 'title'; g.ui.title = () => {}; document.body.dataset.screen = 'title'
   g.look = (dt, snap) => g.view.update({ x: x + 1, z: z + 1 }, { vx: 0, vz: 0 }, dt, 0.24, snap); g.look(0, true)
-  document.head.insertAdjacentHTML('beforeend', '<style>.setup, .keys, .tools, .hud, .touch-controls, .toast { display: none !important } .title { align-items: center !important; grid-template-columns: 1fr 1fr !important } .lockup { align-self: center !important; width: 560px !important }</style>')
+  document.head.insertAdjacentHTML('beforeend', '<style>.setup, .keys, .tools, .hud, .touch-controls, .toast { display: none !important } .title { --logo: 540px; --logo-left: 5vw; --logo-top: calc(50dvh - var(--logo) / 3) }</style>')
   await new Promise(r => setTimeout(r, 90)) // a little spray
   g.renderer.setAnimationLoop(null); g.draw()
 })()`
