@@ -102,7 +102,7 @@ export class Buoys {
       mesh.castShadow = true; mesh.frustumCulled = false
       mine.forEach((o, i) => this.list.push({ o, mesh, i, tilt: 0, speed: 0, slide: 0 })); this.root.add(mesh)
     }
-    this.lamps = posts.filter(o => o.kind !== 'pots' && o.kind !== 'rock')
+    this.lamps = posts.filter(o => o.kind !== 'pots' && o.kind !== 'rock' && o.yaw === undefined)
     if (this.lamps.length) { this.pools = new InstancedMesh(new PlaneGeometry(13, 13, 8, 8).rotateX(-Math.PI / 2), afloat(pool(0xffb43c)), this.lamps.length); this.pools.frustumCulled = false; this.pools.renderOrder = 4; this.root.add(this.pools) }
   }
   mood(glow: number) { PAINT.color.setRGB(1 + glow * 1.6, 1 + glow * 1.2, 1 + glow * 0.7); if (this.pools) { this.pools.visible = glow > 0; (this.pools.material as MeshBasicMaterial).opacity = glow } }
@@ -117,6 +117,7 @@ export class Buoys {
       const ax = (sea.swell(x - e, z) - sea.swell(x + e, z)) / e * 0.55, az = (sea.swell(x, z - e) - sea.swell(x, z + e)) / e * 0.55
       q.setFromAxisAngle(axis.set(az, 0, -ax).normalize(), Math.hypot(ax, az) || 0)
       if (o.dx || o.dz) q.premultiply(lean.setFromAxisAngle(axis.set(o.dz, 0, -o.dx).normalize(), t.tilt))
+      if (o.yaw) q.multiply(lean.setFromAxisAngle(axis.set(0, 1, 0), o.yaw))
       t.mesh.setMatrixAt(t.i, m4.compose(p.set(x, y, z), q, s.setScalar(1))); t.mesh.instanceMatrix.needsUpdate = true
     }
     if (this.pools?.visible) { this.lamps.forEach((o, i) => this.pools!.setMatrixAt(i, m4.compose(p.set(o.x, 0.12, o.z), q.identity(), s.setScalar(o.down ? 0 : 0.6 + 0.4 * Math.max(0, Math.sin(sea.time * 2.4 + i * 1.9)) ** 0.5)))); this.pools.instanceMatrix.needsUpdate = true }

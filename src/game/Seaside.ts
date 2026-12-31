@@ -1,8 +1,10 @@
 import { ConeGeometry } from 'three'
 import { body, moored } from '../sea/Fleet'
+import type { Post, Wall } from '../sea/Hull'
 import { CREAM, DARK, GLASS, RED, STEEL, WHITE, WOOD, YELLOW } from '../sea/Scenery'
 import type { Ground, Kit } from '../sea/Scenery'
-import type { Point } from '../sea/Sea'
+import { ahead } from '../sea/Sea'
+import type { Point, Pose } from '../sea/Sea'
 import { Batch, shade } from '../sea/Shapes'
 import type { Colour, Grid, Place as At } from '../sea/Shapes'
 import type { Course } from './Coast'
@@ -20,9 +22,17 @@ export interface Site {
   /** Places that are used up: [x, z, how far round]. */
   taken: [number, number, number][]
   people: Spot[]
+  /** What a boat bounces off, and the flags that it knocks over. */
+  walls: Wall[]; flags: Post[]
   /** Metres from the middle of the course. */
   off(x: number, z: number): number
 }
+
+/** How long and how wide each kind of moored boat is (m). */
+const SIZES = [[4, 1.8], [5.8, 2.3], [7.4, 2.4]]
+/** Something that boats can't go through, with round ends: how long it is along its yaw, how wide, and how far left of `at` (m). */
+export const solid = (at: Pose, long: number, wide: number, left = 0): Wall => { const h = (long - wide) / 2, a = ahead(at, -h, left), b = ahead(at, h, left); return { x0: a.x, z0: a.z, x1: b.x, z1: b.z, r: wide / 2 } }
+export const berth = (site: Pick<Site, 'walls'>, at: Pose, kind: number, left = 0) => site.walls.push(solid(at, SIZES[kind][0], SIZES[kind][1], left))
 
 // --- People and small things. They all stand on the origin, looking along +z. ---
 
@@ -127,6 +137,7 @@ export function shores({ kit, course: { track, land }, ground, taken, off }: Sit
 /** Rows of seats under a striped roof, on piles, facing +z. */
 function stand(site: Site, at: Point & { yaw: number }, long: number, colour: number) {
   const { kit, people } = site, { rand } = kit, b = kit.solid.put(at, at.yaw), c = kit.clean.put(at, at.yaw), s = Math.sin(at.yaw), k = Math.cos(at.yaw), y0 = 1.1
+  pair(e => site.walls.push(solid({ ...at, yaw: at.yaw + Math.PI / 2 }, long + 2, 1, e * 4), solid(at, 9, 1, e * (long / 2 + 0.5)))) // all four sides
   b.box(0xb48a5c, long + 2, 0.3, 9, { y: y0 - 0.3 }).box(0x7a5a40, long + 2.2, 0.36, 0.24, { y: y0 - 0.4, z: 4.5 })
   for (let u = -long / 2; u <= long / 2 + 0.1; u += long / 6) pair(e => b.cylinder(0x6b5140, 0.26, 4.4, { x: u, y: -3, z: e * 4.4 }, 8).cylinder(WHITE, 0.27, 0.16, { x: u, y: 1.4, z: e * 4.4 }, 8))
   for (let r = 0; r < 5; r++) {
@@ -145,7 +156,7 @@ function raft(site: Site, at: Point & { yaw: number }, n: number) {
   const { kit, afloat } = site, { rand } = kit, s = Math.sin(at.yaw), k = Math.cos(at.yaw), tops: number[][] = []
   for (let i = 0; i < n; i++) {
     const u = (i - (n - 1) / 2) * 3, kind = 1 + Math.floor(rand() * 2), x = at.x + k * u, z = at.z - s * u, b = afloat.put({ x, z }, at.yaw + (rand() < 0.3 ? Math.PI : 0))
-    moored(kind, kit.pick(SHIRTS), b); tops.push([u, kind === 2 ? 8.4 : 2, kind === 2 ? 0.9 : 0.5])
+    berth(site, at, kind, u); moored(kind, kit.pick(SHIRTS), b); tops.push([u, kind === 2 ? 8.4 : 2, kind === 2 ? 0.9 : 0.5])
     for (let j = 0; j < 3; j++) person(b, kit, { x: (rand() - 0.5) * 0.9, y: 0.72, z: [-1.9, -0.9, 2][j] + rand() * 0.3, ry: (rand() - 0.5) * 2 })
     pair(e => b.cylinder(WHITE, 0.16, 0.7, { x: e * 1.28, y: 0.1, z: -0.6 }, 7))
   }
@@ -154,18 +165,18 @@ function raft(site: Site, at: Point & { yaw: number }, n: number) {
 /** An orange boat with a marshal in it, waving a flag. */
 function marshal(site: Site, at: Point & { yaw: number }) {
   const { kit, afloat } = site, b = afloat.put(at, at.yaw), c = kit.pick([YELLOW, 0x2f9d5b, 0x3f7fd0])
+  site.walls.push(solid(at, 5.2, 2.4))
   pair(s => b.cylinder(ORANGE, 0.36, 3.6, { x: s * 0.86, y: 0.3, z: -2, rx: Math.PI / 2 }, 9).cylinder(ORANGE, 0.36, 1.5, { x: s * 0.86, y: 0.3, z: 1.55, rx: Math.PI / 2, ry: -s * 0.62 }, 9, 0.24).cylinder(DARK, 0.37, 0.3, { x: s * 0.86, y: 0.3, z: -2.25, rx: Math.PI / 2 }, 9).box(WHITE, 0.03, 0.18, 1.6, { x: s * 1.22, y: 0.24, z: -0.6 }))
   b.box(0x4a4e56, 1.3, 0.2, 3.5, { y: 0.08, z: -0.2 }).box(WHITE, 0.6, 0.8, 0.5, { y: 0.2, z: 0.3 }).box(GLASS, 0.6, 0.3, 0.05, { y: 1, z: 0.45, rx: -0.3 }).box(DARK, 0.5, 0.9, 0.5, { y: 0.2, z: -2.3 }).box(WHITE, 0.52, 0.16, 0.52, { y: 0.8, z: -2.3 })
   person(b, kit, { y: 0.4, z: -0.5 }, false); person(b, kit, { x: 0.3, y: 0.3, z: -1.4 }); b.cylinder(0xe9e2d2, 0.04, 1.9, { x: 0.7, y: 1, z: -1.4, rz: -0.35 }, 5).box(c, 1, 0.62, 0.04, { x: 1.75, y: 2.2, z: -1.4, rz: -0.35 })
 }
 /** A tall flag on a float, like a feather. */
-function feather(site: Site, at: Point & { yaw: number }, colour: number) {
-  const b = site.afloat.put(at, at.yaw)
+export function feather(b: Batch, colour: Colour) {
   b.cylinder(DARK, 0.55, 0.3, { y: -0.08 }, 10, 0.5).cylinder(0xe9e2d2, 0.05, 4.2, { y: 0.2 }, 5)
   for (let i = 0; i < 6; i++) { const w = [0.72, 0.9, 0.98, 0.98, 0.86, 0.5][i]; b.box(i === 1 || i === 3 ? WHITE : colour, w, 0.56, 0.06, { x: w / 2 + 0.05, y: 1 + i * 0.56, rz: 0 }) }
 }
 /** A big blow-up mark for the outside of a bend. */
-function mark(site: Site, at: Point & { yaw: number }, colour: number) { const b = site.afloat.put(at, at.yaw); b.cylinder(colour, 1.35, 0.8, { y: -0.3 }, 14).cylinder(WHITE, 1.35, 0.7, { y: 0.5 }, 14).cylinder(colour, 1.35, 0.9, { y: 1.2 }, 14).cylinder(colour, 1.35, 0.35, { y: 2.1 }, 14, 0.9).cylinder(DARK, 1.42, 0.14, { y: -0.1 }, 14).cylinder(STEEL, 0.12, 0.3, { y: 2.45 }, 6) }
+function mark(site: Site, at: Point & { yaw: number }, colour: number) { const b = site.afloat.put(at, at.yaw); site.walls.push(solid(at, 2.8, 2.8)); b.cylinder(colour, 1.35, 0.8, { y: -0.3 }, 14).cylinder(WHITE, 1.35, 0.7, { y: 0.5 }, 14).cylinder(colour, 1.35, 0.9, { y: 1.2 }, 14).cylinder(colour, 1.35, 0.35, { y: 2.1 }, 14, 0.9).cylinder(DARK, 1.42, 0.14, { y: -0.1 }, 14).cylinder(STEEL, 0.12, 0.3, { y: 2.45 }, 6) }
 /** The floats round the inside of a bend: fat tubes on a rope. */
 function boom(site: Site, from: number, to: number, d: number) {
   const { track } = site.course, long = 2.3, n = Math.round((to - from) * Math.max(0.3, 1 - Math.abs(d) / 90) / long)
@@ -195,9 +206,9 @@ export function afloat(site: Site) {
     boom(site, b.from - 4, b.to + 4, b.side * (track.half + 0.5))
     for (const t of [0.12, 0.5, 0.88]) { const p = beside(b.from + (b.to - b.from) * t, -b.side, 3.4, 1.6); if (p) mark(site, p, t === 0.5 ? YELLOW : RED) }
   }
-  for (const s of [26, 60, -26, -58]) pair(side => { const at = beside(s, side, 9.5, 12, -7); if (at) stand(site, at, 22, s === 26 || s === -26 ? RED : 0x3f7fd0) })
-  for (let s = 12; s < track.length; s += 17) pair(side => { if (rand() < 0.3) return; const at = beside(s, side, 2.9, 0.8); if (at) feather(site, { ...at, yaw: at.yaw + Math.PI / 2 }, SHIRTS[Math.floor(s / 90) % 3]) })
+  for (const s of [26, 60, -26, -58]) pair(side => { const at = beside(s, side, 9.5, 12, -7); if (at && [-12, 12].every(u => { const p = ahead(at, 4.5, u); return off(p.x, p.z) > track.half + 3 })) stand(site, at, 22, s === 26 || s === -26 ? RED : 0x3f7fd0) })
+  for (let s = 12; s < track.length; s += 17) pair(side => { if (rand() < 0.3) return; const at = beside(s, side, 2.9, 0.8); if (at) site.flags.push({ ...at, yaw: at.yaw + Math.PI / 2, r: 0.5, kind: 'feather' + Math.floor(s / 90) % 3, down: false, dx: 0, dz: 0, wobble: 0 }) })
   for (let s = 44; s < track.length; s += 58) { const at = beside(s, Math.floor(s / 58) % 2 ? 1 : -1, 5.4, 2.6) ?? beside(s, Math.floor(s / 58) % 2 ? -1 : 1, 5.4, 2.6); if (at) marshal(site, at) }
   for (let s = 0; s < track.length; s += 21) pair(side => { if (rand() < 0.42) return; const n = 2 + Math.floor(rand() * 3), at = beside(s, side, 9.6 + rand() * 6, n * 1.5 + 2.6, 2.4); if (at) raft(site, at, n) })
-  for (let s = 9; s < track.length; s += 26) pair(side => { if (rand() < 0.35) return; const r = 1.1 + rand() * 1.5, at = beside(s, side, 7 + rand() * 15, r + 1); if (at) skerry(site, at, r, ice) })
+  for (let s = 9; s < track.length; s += 26) pair(side => { if (rand() < 0.35) return; const r = 1.1 + rand() * 1.5, at = beside(s, side, 7 + rand() * 15, r + 1); if (at) { site.walls.push(solid(at, r * 2.2, r * 2.2)); skerry(site, at, r, ice) } })
 }

@@ -10,7 +10,7 @@ import { afloat as swell, Water } from '../sea/Water'
 import { RAMP } from './Boat'
 import type { Course } from './Coast'
 import type { Place } from './Courses'
-import { afloat, SHIRTS, shores } from './Seaside'
+import { afloat, berth, feather, SHIRTS, shores, solid } from './Seaside'
 import type { Site, Spot } from './Seaside'
 
 const INK = 0x0b2430, ORANGE = 0xf07a22, GREEN = 0x2f9d5b
@@ -48,7 +48,6 @@ export class World {
     this.water = new Water(land)
     homes.forEach(h => house(kit, h.x, h.z, h.y, (rand() - 0.5) * 0.3))
     if (light) { lighthouse(kit, light); this.lamp = beam(light) }
-    this.buoys = new Buoys(land.posts, { green: b => buoy(b, GREEN, GREEN), red: b => buoy(b, RED, RED) })
     this.gulls = new Gulls(land.isles.map(i => ({ x: i.shape.reduce((s, [x]) => s + x, 0) / i.shape.length, z: i.shape.reduce((s, [, z]) => s + z, 0) / i.shape.length })))
     // Jetties and moorings, where they won't be run over.
     const shore = land.outlines.flatMap((line, i) => (def.isles[i].look ? line : []).map(p => { const o = land.seaward(p.x, p.z); return { x: p.x - o.x * 0.5, z: p.z - o.z * 0.5, yaw: Math.atan2(o.x, o.z), out: off(p.x, p.z) - track.half } })), piers: (Point & { yaw: number })[] = [], inside = (p: Point) => p.x > 8 && p.z > 8 && p.x < land.width - 8 && p.z < land.depth - 8
@@ -58,14 +57,18 @@ export class World {
       const colour = kit.pick([YELLOW, 0x4fb0c9, 0xe98a7a]); piers.push(p); jetty(kit, p, 10, 3.2, colour); const f = ahead(p, 7.6, 1.5); this.flags.add(f.x, 6.4, f.z, colour)
     }
     // Everything beside the course, and then a few boats further out, and trees wherever there's still room.
-    const taken: Site['taken'] = [...homes.map((h): Site['taken'][number] => [h.x, h.z, 4.6]), ...piers.map((p): Site['taken'][number] => { const m = ahead(p, 4); return [m.x, m.z, 9] })], people: Spot[] = [], site = { kit, course, ground, afloat: this.afloat, taken, people, off }
+    const taken: Site['taken'] = [...homes.map((h): Site['taken'][number] => [h.x, h.z, 4.6]), ...piers.map((p): Site['taken'][number] => { const m = ahead(p, 4); return [m.x, m.z, 9] })], people: Spot[] = [], walls = piers.map(p => solid({ ...ahead(p, 4), yaw: p.yaw }, 12, 3.4)), flags: Site['flags'] = [], site = { kit, course, ground, afloat: this.afloat, taken, people, walls, flags, off }
     if (light) taken.push([light.x, light.z, 9])
     afloat(site); shores(site)
-    for (let i = 0, n = 0; i < 900 && n < 14; i++) { // ponytail: scenery, not walls. They're far enough off the course that only a very lost boat goes through one
+    for (let i = 0, n = 0; i < 900 && n < 14; i++) {
       const x = rand() * land.width, z = rand() * land.depth, d = land.shore(x, z)
       if (!inside({ x, z }) || d < 5 || d > 26 || off(x, z) < track.half + 13 || taken.some(([u, v, r]) => Math.hypot(u - x, v - z) < r + 5)) continue
-      taken.push([x, z, 5]); moored(n++ % 3, kit.pick(SHIRTS), this.afloat.put({ x, z }, rand() * 6))
+      const at = { x, z, yaw: rand() * 6 }, kind = n++ % 3
+      taken.push([x, z, 5]); berth(site, at, kind); moored(kind, kit.pick(SHIRTS), this.afloat.put(at, at.yaw))
     }
+    // The boats hit whatever is drawn. A course keeps its posts from one race to the next, so last time's flags go first.
+    land.walls = walls; land.posts = [...land.posts.filter(o => o.yaw === undefined), ...flags]
+    this.buoys = new Buoys(land.posts, { green: b => buoy(b, GREEN, GREEN), red: b => buoy(b, RED, RED), ...Object.fromEntries([0, 1, 2].map(i => ['feather' + i, (b: Batch) => feather(b, SHIRTS[i])])) })
     scatter(kit, land, ground, 1900, (x, z) => land.isle(x, z).kind !== 'ice' && !taken.some(([u, v, r]) => Math.hypot(u - x, v - z) < r + 0.9))
     this.marks()
     this.spectators(ground, off, rand, people)
@@ -92,6 +95,7 @@ export class World {
     const mark = decal(line, 0.92), at = track.at(0), gantry = new Batch(), w = track.half + 2.2
     mark.position.set(at.x, 0, at.z); mark.rotation.y = at.yaw
     for (const s of [-1, 1]) {
+      this.course.land.walls.push(solid({ ...track.beside(0, s * w), yaw: 0 }, 3.4, 3.4))
       gantry.cylinder(RED, 1.7, 0.9, { x: s * w, y: -0.35 }, 14).cylinder(WHITE, 1.72, 0.28, { x: s * w, y: 0 }, 14).cylinder(STEEL, 0.24, 7.4, { x: s * w }, 8)
       for (let i = 0; i < 4; i++) gantry.cylinder(i % 2 ? WHITE : RED, 0.42, 1.1, { x: s * w, y: 1.6 + i * 1.1 }, 10)
     }

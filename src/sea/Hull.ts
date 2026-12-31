@@ -18,7 +18,7 @@ export interface Drive { steer: number; throttle: number; brake: number }
 /** A solid edge: a capsule from (x0, z0) to (x1, z1) with radius r. vx and vz are for one that moves (m/s). */
 export interface Wall { x0: number; z0: number; x1: number; z1: number; r: number; vx?: number; vz?: number; kind?: string }
 /** Something round. gives: it goes over above this speed (m/s), and is `down` from then on. wobble is the speed of the last gentle knock. */
-export interface Post extends Point { r: number; kind: string; gives?: number; down: boolean; dx: number; dz: number; wobble: number }
+export interface Post extends Point { r: number; kind: string; /** Only for what has a front. */ yaw?: number; gives?: number; down: boolean; dx: number; dz: number; wobble: number }
 export interface Waters {
   /** Metres to the nearest shore, below 0 on land, and which way is out to sea. */
   shore(x: number, z: number): number

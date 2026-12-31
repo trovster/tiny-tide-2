@@ -1,3 +1,4 @@
+import { closest } from '../sea/Hull'
 import type { Post } from '../sea/Hull'
 import type { Land } from '../sea/Land'
 import { ahead, clamp, Wake } from '../sea/Sea'
@@ -123,7 +124,7 @@ export class Boat implements Pose {
     this.x += Math.sin(this.way) * this.v * dt; this.z += Math.cos(this.way) * this.v * dt
     this.settle()
     this.ride(dt, sea)
-    this.floats(dt); this.shore(); this.buoys()
+    this.floats(dt); this.shore(); this.walls(); this.buoys()
     this.wake.update(sea.time, { ...ahead(this, -BOAT.halfLength * 0.8), yaw: this.yaw }, this.aloft ? 0 : this.v, BOAT.top)
   }
   /** How high a ramp holds it, and how steeply (m). */
@@ -177,18 +178,32 @@ export class Boat implements Pose {
       const p = ahead(this, f * (BOAT.halfLength - BOAT.halfWidth)), d = this.land.shore(p.x, p.z)
       if (d >= BOAT.halfWidth) continue
       const out = this.land.seaward(p.x, p.z)
-      this.bounce(out.x, out.z, BOAT.halfWidth - d, 0.3, 0.022)
-      this.yaw = wrap(this.yaw + clamp(wrap(Math.atan2(out.x, out.z) - this.yaw), -1, 1) * 0.02) // swing the bow back out to sea
-      this.settle()
+      this.shove(out.x, out.z, BOAT.halfWidth - d)
     }
   }
-  /** Pushes it back out along (nx, nz). A graze costs little, and head-on costs nearly everything. */
+  /** Marks, rocks, jetties and other people's boats. They're all too tall to jump over. */
+  private walls() {
+    for (const w of this.land.walls) {
+      const near = w.r + BOAT.halfLength
+      if (Math.min(w.x0, w.x1) - near > this.x || Math.max(w.x0, w.x1) + near < this.x || Math.min(w.z0, w.z1) - near > this.z || Math.max(w.z0, w.z1) + near < this.z) continue
+      const end = BOAT.halfLength - BOAT.halfWidth, a = ahead(this, -end), b = ahead(this, end), [p, q] = closest(a.x, a.z, b.x, b.z, w.x0, w.z0, w.x1, w.z1), dx = p[0] - q[0], dz = p[1] - q[1], d = Math.hypot(dx, dz) || 1e-6, over = BOAT.halfWidth + w.r - d
+      if (over > 0) this.shove(dx / d, dz / d, over)
+    }
+  }
+  /** Off something that doesn't give. The bow swings away from it, further for a harder knock, and head on it's the rudder that says which way. */
+  private shove(nx: number, nz: number, over: number) {
+    const power = this.bounce(nx, nz, over, 0.3, 0.022), out = wrap(Math.atan2(nx, nz) - this.yaw)
+    this.yaw = wrap(this.yaw + (Math.abs(out) > 2.5 && this.steer ? -this.steer : clamp(out, -1, 1)) * (0.02 + Math.min(0.2, power * 0.01)))
+    this.settle()
+  }
+  /** Pushes it back out along (nx, nz), and says how hard it hit (m/s). A graze costs little, and head-on costs nearly everything. */
   private bounce(nx: number, nz: number, over: number, spring: number, cost: number) {
     this.x += nx * over; this.z += nz * over
     const [vx, vz] = this.velocity, into = -(vx * nx + vz * nz)
-    if (into <= 0) return
+    if (into <= 0) return 0
     this.hit = Math.max(this.hit, into)
     this.head(vx + nx * into * (1 + spring), vz + nz * into * (1 + spring)); this.v *= 1 - Math.min(0.35, into * cost)
+    return into
   }
   private buoys() {
     if (this.y > 1.6) return

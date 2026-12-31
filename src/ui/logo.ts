@@ -11,7 +11,7 @@ const SPEEDBOAT = `
     </g>
   </g>`
 const GLYPH = `text-anchor="middle" ${FONT} font-size="150" stroke-linejoin="round"`
-/** The yellow 2, and the white border that goes behind it in the icon, on the bow, clear of the windscreen. */
+/** The yellow 2, and the white border that goes behind it in the icon, on the bow, just over the edge of the windscreen. */
 const NUMBER = `<text ${GLYPH} fill="#ffbe3d" stroke="${INK}" stroke-width="16" paint-order="stroke">2</text>`
 const BORDER = `<text ${GLYPH} fill="#fff" stroke="#fff" stroke-width="50">2</text>`
 const END = `<g transform="translate(836 186) rotate(6)">${NUMBER}</g>`
@@ -25,7 +25,7 @@ const BOATS = `<g transform="translate(512 40)">${SPEEDBOAT}</g>${END}`
 export const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <path fill="${SEA}" d="M0 0h512v512H0z"/>
   <g transform="translate(42 158) scale(1.45)">${SPEEDBOAT}</g>
-  <g transform="translate(391 262) scale(1.25)">${BORDER}${NUMBER}</g>
+  <g transform="translate(342 262) scale(1.25)">${BORDER}${NUMBER}</g>
   <path fill="${SHALLOWS}" d="M-32 372q32-26 64 0t64 0 64 0 64 0 64 0 64 0 64 0 64 0 64 0v160H-32z"/>
   <path fill="none" stroke="${FOAM}" stroke-width="10" stroke-linecap="round" d="M-32 372q32-26 64 0t64 0 64 0 64 0 64 0 64 0 64 0 64 0 64 0"/>
 </svg>`
